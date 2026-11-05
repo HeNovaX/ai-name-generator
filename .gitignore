@@ -1,0 +1,21 @@
+# ====== Python 后端忽略项 ======
+.venv/
+env/
+__pycache__/
+*.pyc
+.idea/
+*.sqlite3
+db.sqlite3
+
+# ====== 前端 uni-app 忽略项 ======
+node_modules/
+unpackage/
+.hbuilderx/
+
+# ====== 系统文件 ======
+.DS_Store
+Thumbs.db
+
+# ====== 敏感密钥 (极其重要) ======
+.env
+*.env
