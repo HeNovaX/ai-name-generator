@@ -18,7 +18,7 @@
 使用 Python 3.12 或更高版本。以下命令以 Windows PowerShell 和 Python 3.13 为例。只想查看接口文档时，可以先跳过数据库、邮件和模型配置。
 
 ```powershell
-git clone https://github.com/he357/ai-name-generator.git
+git clone https://github.com/HeNovaX/ai-name-generator.git
 cd ai-name-generator/backend
 py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
