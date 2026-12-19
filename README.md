@@ -9,7 +9,7 @@
 | --- | --- | --- |
 | 林清泉 | 王维《山居秋暝》中的“清泉石上流” | 取山间泉水的清澈与流动之意，寄托心境澄明、富有活力的期许。 |
 
-上表为展示示例。系统提示词要求每次推荐 5 个名字，实际数量由模型返回。点击 **换一批** 会把上一批姓名加入排除列表。模型可能误引诗文，选用前建议核对原文。
+上表为展示示例。每批目标为 5 个合格姓名。点击 **换一批** 会在当前页面排除最近展示的 200 个姓名。模型可能误引诗文，选用前建议核对原文。
 
 [启动后端](#启动后端) · [配置完整功能](#配置完整功能) · [运行前端](#运行前端) · [调用取名接口](#调用取名接口) · [上线前检查](#上线前检查)
 
@@ -62,32 +62,23 @@ JWT_SECRET_KEY=replace_with_generated_secret
 DEEPSEEK_API_KEY=replace_with_your_api_key
 ```
 
-在 [settings/__init__.py](backend/settings/__init__.py) 中移除上面这些变量原有的赋值，加入以下代码。保留原来的 `timedelta` 导入、令牌有效期、发件人名称和 SMTP 连接设置。当前示例使用 QQ 邮箱的 `smtp.qq.com`、端口 `587` 和 STARTTLS，需先开通 SMTP 并获取授权码。
+在 [settings/__init__.py](backend/settings/__init__.py) 中移除数据库、邮件和 JWT 配置的原有赋值，加入以下代码。保留原来的 `timedelta` 导入、令牌有效期、发件人名称和 SMTP 连接设置。当前示例使用 QQ 邮箱的 `smtp.qq.com`、端口 `587` 和 STARTTLS，需先开通 SMTP 并获取授权码。
 
 ```python
 from pathlib import Path
-from dotenv import dotenv_values
+from dotenv import dotenv_values, load_dotenv
 
-config = dotenv_values(Path(__file__).resolve().parents[1] / ".env")
+path = Path(__file__).resolve().parents[1] / ".env"
+load_dotenv(path)
+config = dotenv_values(path)
 DB_URI = config["DB_URI"]
 MAIL_USERNAME = config["MAIL_USERNAME"]
 MAIL_FROM = config["MAIL_FROM"]
 MAIL_PASSWORD = config["MAIL_PASSWORD"]
 JWT_SECRET_KEY = config["JWT_SECRET_KEY"]
-DEEPSEEK_API_KEY = config["DEEPSEEK_API_KEY"]
 ```
 
-在 [core/agent.py](backend/core/agent.py) 中保留原有导入，用下面的代码替换原来的 `llm = ChatDeepSeek(...)` 初始化。源码中的 `deepseek-chat` 是旧模型名，可用模型见 [DeepSeek 官方列表](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)。
-
-```python
-from settings import DEEPSEEK_API_KEY
-
-llm = ChatDeepSeek(
-    model="deepseek-flash",
-    api_key=SecretStr(DEEPSEEK_API_KEY),
-    temperature=1,
-)
-```
+[取名服务](backend/core/agent.py) 在第一次请求时读取环境变量 `DEEPSEEK_API_KEY`，也可设置 `DEEPSEEK_MODEL` 覆盖默认的 `deepseek-flash`。上面的 `load_dotenv` 让应用可使用本地配置文件。也可以直接设置进程环境变量，无需修改模型代码。模型需支持工具调用。
 
 ### 3. 初始化数据表并启动服务
 
@@ -101,7 +92,7 @@ llm = ChatDeepSeek(
 ## 运行前端
 
 1. 使用 [HBuilderX](https://www.dcloud.io/hbuilderx.html) 打开 [fronted/](fronted/) 目录。仓库中的目录名拼写为 `fronted`。
-2. 查看 [http/http.js](fronted/http/http.js)。开发环境默认访问 `http://127.0.0.1:8000`。建议将 `generateName` 中的路径从 `/name` 改成 `/name/`，避免重定向。
+2. 查看 [http/http.js](fronted/http/http.js)。开发环境默认访问 `http://127.0.0.1:8000`。生成请求直接发往 `/name/`。发布前请设置生产地址。
 3. 运行到浏览器，记下前端页面的来源（协议、主机和端口）。如果前后端来源不同，请按下方示例配置跨域。
 4. 从注册页获取邮件验证码并注册。用户名建议使用 3–12 个字符，密码为 6–20 个字符。登录后输入取名偏好，点击 **起名**。
 
@@ -129,22 +120,48 @@ app.add_middleware(
 
 可直接在 [Swagger UI](http://127.0.0.1:8000/docs) 测试。登录后复制响应中的 `token` 值，点击 **Authorize**，粘贴令牌本身。手动请求时使用 `Authorization: Bearer <token>`。
 
-向 `POST /name/` 发送以下 JSON。首次取名时 `exclude` 留空，换一批时可传入上一批的完整姓名。
+向 `POST /name/` 发送以下 JSON。首次取名时 `exclude` 留空，换一批时可传入本次会话中已经展示的完整姓名。
 
 ```json
 {
   "surname": "林",
   "gender": "不限",
   "length": "两字",
-  "other": "希望有山水意境，读起来轻快，尽量不用生僻字",
+  "style": "清新自然",
+  "taboo_chars": ["伟", "华"],
+  "preferred_chars": ["清", "宁"],
+  "source_type": "唐诗",
+  "avoid_rare": true,
+  "other": "希望有山水意境，读起来轻快",
   "exclude": []
 }
 ```
 
 `gender` 接受“男”“女”“不限”，`length` 接受“单字”“两字”“不限”。响应中的 `names` 是数组，每项包含 `name`（姓名）、`reference`（出处）和 `moral`（寓意）。字段定义见 [请求模型](backend/schemas/name.py) 和 [结果模型](backend/schemas/agent.py)。
 
+### 生成规则与补全
+
+- 保留原有请求字段。新偏好均可省略。姓氏填 1–2 个汉字。字数与避讳字只作用于名字部分。偏好字与避讳字各最多 30 个单字，不可重叠。`exclude` 最多接受 200 个完整姓名。
+- 风格、偏好字、典故来源与避免生僻字为提示词偏好。接口检查出处非空和寓意的基本长度，不核验典故真伪。
+- 后端用 4 个示例引导模型，逐项检查结构、姓氏、字数、重复、排除名单及避讳字。若 5 个中有 2 个不合格，保留其余 3 个并只请求补齐 2 个。首次生成后最多追加 2 轮补全。
+- 返回 `names` 和 `session_id`。首次可省略会话 UUID，换批时原样传回。页面在本地累积排除名单，重新起名或重置后开始新会话。服务端不持久化历史，单传 UUID 不会去重。
+- 不足 5 个时只展示合格结果并附 `warning`。无合格结果返回 502，输入冲突返回 422，未配置密钥或上游服务不可用且没有可用结果时返回 503。
+
+### 测试与效果评估
+
+在 `backend/` 下执行。离线测试使用模拟模型响应，无需数据库或真实密钥。
+
+```powershell
+python -m unittest discover -s tests -v
+python -m evaluation.run
+```
+
+第二条命令只校验 [固定样例](backend/evaluation/cases.json)。如需付费对比，在进程环境中设置 `DEEPSEEK_API_KEY` 后执行 `python -m evaluation.run --live`。脚本会把 8 条合成请求发送给 DeepSeek，依次比较规则提示、少样本提示、少样本加结构化输出、结构化输出加局部补全。前两组要求纯 JSON，所有组使用相同的本地验收规则。
+
+每组以请求总数为分母。`first_parse` 和 `last_parse` 统计首轮及末轮原始结果能否通过结构校验，末轮可能只需补一个姓名。`first_full` 与 `final_full` 统计首轮及最终累计凑齐 5 个合格姓名的比例。上游故障单列并计入分母。小样本用于排查差异，不能代表实际用户的生成质量。
+
 ## 上线前检查
 
 - **邮箱验证**：当前注册接口只检查验证码长度，尚未调用 `check_email_code` 验证匹配关系和有效期。迁移脚本还对邮箱设置了唯一约束，重复发送前需处理已有记录。
-- **服务地址**：[请求模块](fronted/http/http.js) 的生产地址仍为占位值。发布前应改成自己的 HTTPS 后端地址，避免把登录数据发往无关站点。
+- **服务地址**：[请求模块](fronted/http/http.js) 的生产地址默认为空。发布前需配置自己的 HTTPS 后端地址，否则客户端不会发出请求。
 - **凭据和测试入口**：更换曾提交到仓库的真实凭据，移除或限制 `/mail/test` 等测试接口。真实取名请求会将填写的偏好发送给模型服务，请避免输入敏感信息。

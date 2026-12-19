@@ -1,10 +1,15 @@
-from pydantic import BaseModel,Field
-from typing import Annotated, List
+from pydantic import BaseModel, ConfigDict, Field
+
+
 class NameSchema(BaseModel):
-    name:Annotated[str,Field(...,description="姓名")]
-    reference:Annotated[str,Field(...,description="出处")]
-    moral:Annotated[str,Field(...,description="寓意")]
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=2, max_length=16, description="包含姓氏的完整中文姓名")
+    reference: str = Field(min_length=1, description="典籍出处或文化意象")
+    moral: str = Field(min_length=4, description="说明用字与寓意")
+
 
 class NameResultSchema(BaseModel):
-    names:List[NameSchema]
+    """按本轮要求返回候选列表，补全时仅返回缺少的部分。"""
 
+    names: list[NameSchema] = Field(min_length=1, max_length=5)
