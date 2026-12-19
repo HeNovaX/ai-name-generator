@@ -55,6 +55,27 @@
         </view>
       </view>
 
+      <view class="input-group">
+        <text class="label">风格偏好</text>
+        <input v-model="formData.style" class="input" maxlength="40" placeholder="如清新自然、简约" />
+      </view>
+      <view class="input-group">
+        <text class="label">偏好字（尽量使用）</text>
+        <input v-model="preferred" class="input" maxlength="60" placeholder="如 清、宁" />
+      </view>
+      <view class="input-group">
+        <text class="label">避讳字（不含姓氏）</text>
+        <input v-model="taboo" class="input" maxlength="60" placeholder="如 伟、华" />
+      </view>
+      <view class="input-group">
+        <text class="label">出处偏好</text>
+        <input v-model="formData.source_type" class="input" maxlength="40" placeholder="如诗经、唐诗、自然意象" />
+      </view>
+      <view class="input-group toggle-row">
+        <text>尽量避免生僻字</text>
+        <switch :checked="formData.avoid_rare" color="#e74c3c" @change="formData.avoid_rare = $event.detail.value" />
+      </view>
+
       <!-- 其他要求 -->
       <view class="input-group">
         <text class="label">其他要求</text>
@@ -72,14 +93,15 @@
 
       <!-- 操作按钮 -->
       <view class="btn-group">
-        <button class="btn reset" @click="resetForm">重置</button>
-        <button class="btn generate" @click="onGenerateNames">起名</button>
+        <button class="btn reset" :disabled="loading" @click="resetForm">重置</button>
+        <button class="btn generate" :disabled="loading" @click="onGenerateNames">起名</button>
       </view>
     </view>
 
     <!-- 结果模块 -->
     <view class="result-card card" v-if="names.length > 0">
       <view class="card-title">🎯 推荐名字（{{ names.length }} 个）</view>
+      <view v-if="warning" class="warning">{{ warning }}</view>
       <view class="result-list">
         <view
           v-for="(item, index) in names"
@@ -111,13 +133,19 @@
 <script setup>
 import { ref, reactive } from 'vue'
 import http from "/http/http.js"
-const formData = reactive({
-  surname: '',
-  gender: "不限",
-  length: "不限",
-  other: ''
+const defaults = () => ({
+  surname: '', gender: '不限', length: '不限', other: '',
+  style: '', source_type: '', avoid_rare: true
 })
-let loading=ref(false);
+const formData = reactive(defaults())
+const preferred = ref('')
+const taboo = ref('')
+const names = ref([])
+const loading = ref(false)
+const warning = ref('')
+let sessionId = null
+let history = []
+const characters = (value) => Array.from(new Set(value.replace(/[\s,，、;；]+/g, '')))
 
 const genderOptions = [
   { label: '不限', value: "不限" },
@@ -131,53 +159,64 @@ const lengthOptions = [
   { label: '两字', value: "两字" }
 ]
 
-const names = ref([])
-
 const resetForm = () => {
-  formData.surname = ''
-  formData.gender = "不限"
-  formData.length = "不限"
-  formData.other = ''
+  Object.assign(formData, defaults())
+  preferred.value = ''
+  taboo.value = ''
   names.value = []
-}
-const generateNames=async(exclude=[])=>{
-	if(!formData.surname.trim()){
-		uni.showToast({title:'请输入姓氏',icon:'none'})
-		return
-	}
-	loading.value=true;
-	uni.showLoading({title:'正在起名中'});
-
-	//发起网络请求
-	try{
-		let result=await http.generateName({
-			surname:formData.surname,
-			gender:formData.gender,
-			length:formData.length,
-			other:formData.other,
-			exclude:exclude
-		});
-		names.value=result.names;
-	}catch(e){
-		uni.showToast({
-			title:e.message,
-			icon:none
-		})
-	}finally{
-		loading.value=false;
-		uni.hideLoading();
-	}
-}
-const onGenerateNames = async () => {
-	await generateNames();
+  history = []
+  sessionId = null
+  warning.value = ''
 }
 
-const onReloadNames = async () => {
-	await generateNames(names.value.map((obj)=>obj['name']));
+const generateNames = async (reload) => {
+  if (loading.value) return
+  const surname = formData.surname.trim()
+  if (!surname) return uni.showToast({ title: '请输入姓氏', icon: 'none' })
+  const preferred_chars = characters(preferred.value)
+  const taboo_chars = characters(taboo.value)
+  if (preferred_chars.some(c => taboo_chars.includes(c))) {
+    return uni.showToast({ title: '偏好字和避讳字不能重复', icon: 'none' })
+  }
+  loading.value = true
+  uni.showLoading({ title: '正在起名中' })
+  const exclude = reload ? history : []
+  let message = ''
+  try {
+    const result = await http.generateName({
+      ...formData, surname, preferred_chars, taboo_chars, exclude,
+      session_id: reload ? sessionId : null
+    })
+    names.value = result.names
+    warning.value = result.warning || ''
+    sessionId = result.session_id
+    history = [...exclude, ...result.names.map(item => item.name)].slice(-200)
+  } catch (error) {
+    message = error.message || '生成失败，请稍后重试'
+  } finally {
+    loading.value = false
+    uni.hideLoading()
+  }
+  if (message) uni.showToast({ title: message, icon: 'none' })
 }
+
+const onGenerateNames = () => generateNames(false)
+const onReloadNames = () => generateNames(true)
 </script>
 
 <style scoped>
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.warning {
+  color: #a54b13;
+  font-size: 26rpx;
+  margin-bottom: 20rpx;
+}
+
 /* ======== 关键修复：输入框区域样式 ======== */
 .input-wrap {
   position: relative;

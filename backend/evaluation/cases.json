@@ -1,0 +1,10 @@
+[
+  {"surname":"林","gender":"不限","length":"两字","style":"清新自然","source_type":"唐诗","preferred_chars":["泉"]},
+  {"surname":"欧阳","gender":"女","length":"单字","taboo_chars":["静","丽"],"avoid_rare":true},
+  {"surname":"周","gender":"男","length":"不限","style":"简洁","exclude":["周安","周宁"]},
+  {"surname":"叶","gender":"女","length":"两字","source_type":"诗经","other":"不要叠字"},
+  {"surname":"司马","gender":"不限","length":"两字","style":"现代","taboo_chars":["明"],"preferred_chars":["清","安"]},
+  {"surname":"何","gender":"男","length":"单字","taboo_chars":["伟","杰","强"],"exclude":["何峰"]},
+  {"surname":"许","gender":"不限","length":"两字","style":"沉稳","other":"山川意象","avoid_rare":false},
+  {"surname":"谢","gender":"女","length":"单字","exclude":["谢月","谢晴","谢语","谢岚","谢宁"]}
+]
